@@ -445,7 +445,7 @@ fn commit_strayed(
 
 /// Clamp a point to the playing area, inset by [`STAGING_FIELD_MARGIN()`] from every
 /// boundary. With no field geometry available the point is returned unchanged.
-fn clamp_into_field(p: Vector2, field: Option<&FieldGeometry>) -> Vector2 {
+pub(crate) fn clamp_into_field(p: Vector2, field: Option<&FieldGeometry>) -> Vector2 {
     let Some(field) = field else {
         return p;
     };

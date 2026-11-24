@@ -40,6 +40,8 @@ mod aim;
 mod disengage;
 mod strike;
 
+pub(crate) use acquire::clamp_into_field;
+
 use std::time::Duration;
 
 use dies_core::{Angle, DebugColor, GameState, Vector2, PLAYER_RADIUS};
@@ -805,8 +807,8 @@ impl ExecutableSkill for HandleBallSkill {
         // aim. Both re-aim modes loop the take and the restart never fires, so a
         // restart kicker always drives through and reflex-fires regardless of yaw.
         let gs = &ctx.world.current_game_state;
-        let our_restart = gs.us_operating
-            && matches!(gs.game_state, GameState::Kickoff | GameState::FreeKick);
+        let our_restart =
+            gs.us_operating && matches!(gs.game_state, GameState::Kickoff | GameState::FreeKick);
         let reaim_disengage = REAIM_DISENGAGE() > 0.5;
 
         // Post-disengage: the deliberately released ball is kicked via the
