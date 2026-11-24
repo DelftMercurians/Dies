@@ -610,10 +610,22 @@ mod tests {
         );
         // Order is (+x, -x, +y, -y); the -x plane's offset is `-lower_x`.
         let w = wall_offsets(&set);
-        assert!((w[0] - (phys_x - cfg.wall_margin)).abs() < 1e-6, "+x unchanged");
-        assert!((w[1] - (-cfg.wall_margin)).abs() < 1e-6, "-x at center+margin");
-        assert!((w[2] - (phys_y - cfg.wall_margin)).abs() < 1e-6, "+y unchanged");
-        assert!((w[3] - (phys_y - cfg.wall_margin)).abs() < 1e-6, "-y unchanged");
+        assert!(
+            (w[0] - (phys_x - cfg.wall_margin)).abs() < 1e-6,
+            "+x unchanged"
+        );
+        assert!(
+            (w[1] - (-cfg.wall_margin)).abs() < 1e-6,
+            "-x at center+margin"
+        );
+        assert!(
+            (w[2] - (phys_y - cfg.wall_margin)).abs() < 1e-6,
+            "+y unchanged"
+        );
+        assert!(
+            (w[3] - (phys_y - cfg.wall_margin)).abs() < 1e-6,
+            "-y unchanged"
+        );
     }
 
     #[test]
@@ -706,7 +718,9 @@ mod tests {
         let set = box_set(ObstacleKind::DefenseArea, 300.0);
         // 40 mm inside the +x face.
         let target = Vector2::new(260.0, 0.0);
-        let snapped = set.snap_out_of_static(target, EGO, SNAP).expect("should snap");
+        let snapped = set
+            .snap_out_of_static(target, EGO, SNAP)
+            .expect("should snap");
         // Pushed out along +x, now clearing the ego radius.
         assert!(snapped.x > target.x);
         assert!((snapped.y - target.y).abs() < 1e-9);
@@ -747,7 +761,9 @@ mod tests {
                 radius: 90.0,
             }],
         };
-        assert!(set.snap_out_of_static(Vector2::new(20.0, 0.0), EGO, SNAP).is_none());
+        assert!(set
+            .snap_out_of_static(Vector2::new(20.0, 0.0), EGO, SNAP)
+            .is_none());
     }
 
     #[test]
@@ -755,7 +771,9 @@ mod tests {
         // Just inside a corner: both faces bind, needs more than one step.
         let set = box_set(ObstacleKind::DefenseArea, 300.0);
         let target = Vector2::new(280.0, 280.0);
-        let snapped = set.snap_out_of_static(target, EGO, SNAP).expect("should snap");
+        let snapped = set
+            .snap_out_of_static(target, EGO, SNAP)
+            .expect("should snap");
         assert!(set.clearance_at(snapped) >= EGO);
     }
 }

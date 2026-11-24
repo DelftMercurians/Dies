@@ -101,7 +101,10 @@ impl GlobalPlanner {
         //    are corrected; a deeply-interior target keeps the fallback below.
         let target = match obstacles.snap_out_of_static(target, ego_radius, TARGET_SNAP_MAX) {
             Some(snapped) => {
-                ctx.debug_string("plan.snapped", format!("{:.0}mm", (snapped - target).norm()));
+                ctx.debug_string(
+                    "plan.snapped",
+                    format!("{:.0}mm", (snapped - target).norm()),
+                );
                 ctx.debug_cross_colored("plan.snap_target", snapped, DebugColor::Blue);
                 snapped
             }

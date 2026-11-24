@@ -182,7 +182,12 @@ impl NotebookHost {
                     match NotebookEngine::new().and_then(|mut e| e.prime(&snapshot()).map(|_| e)) {
                         Ok(engine) => self.engine = Some(engine),
                         Err(err) => {
-                            self.send(Some(&notebook), Some(cell), "error", Some(format!("engine: {err}")));
+                            self.send(
+                                Some(&notebook),
+                                Some(cell),
+                                "error",
+                                Some(format!("engine: {err}")),
+                            );
                             return;
                         }
                     }
@@ -337,10 +342,10 @@ impl NotebookHost {
             match serde_json::from_value::<CommandJson>(c.cmd) {
                 Ok(cmd) => parsed.push((c.team, c.id, cmd)),
                 Err(e) => {
-                    parse_error = Some((nb, format!(
-                        "robot {} ({:?}): invalid command: {e}",
-                        c.id, c.team
-                    )));
+                    parse_error = Some((
+                        nb,
+                        format!("robot {} ({:?}): invalid command: {e}", c.id, c.team),
+                    ));
                     break;
                 }
             }
@@ -393,7 +398,10 @@ impl NotebookHost {
         match serde_json::from_str::<EngineOutput>(out) {
             Ok(out) => {
                 self.log_events(out.events, frame_id, t);
-                let outputs = out.outputs.into_iter().map(|o| (Some(notebook.to_string()), o));
+                let outputs = out
+                    .outputs
+                    .into_iter()
+                    .map(|o| (Some(notebook.to_string()), o));
                 self.forward_outputs(outputs.collect());
             }
             Err(e) => self.send(
