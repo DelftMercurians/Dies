@@ -111,9 +111,12 @@ impl ReceiveV2Skill {
         field: Option<&FieldGeometry>,
     ) -> Vector2 {
         let Some((ball_pos, ball_vel)) = ball else {
-            return Vector2::new(0.0, 0.0);
+            return Vector2::zeros();
         };
         let robot_speed = AVG_ROBOT_SPEED();
+        
+        // TODO: remake mess into a circle line quadratic intercept calculation
+        // v mess 
         // Estimate the robot's velocity vector towards the ball
         let robot_vel = (ball_pos - robot_pos)
             .try_normalize(1e-6)
@@ -125,11 +128,13 @@ impl ReceiveV2Skill {
         let t = (robot_pos - ball_pos).norm() / (robot_vel - ball_vel).norm();
         // TODO: Also not great fix should be clamped to some min distance from the ball
         if t.is_infinite() || t.is_nan() {
-            return Vector2::new(0.0, 0.0);
+            return Vector2::zeros();
         }
+        // ^ mess
+
         let intercept = ball_pos + ball_vel * (t + EXTRA_POINT_MARGIN());
-        // TODO: Clamp along the ball vel line instead of this
-        return clamp_into_field(intercept, field)
+        // TODO: Later on clamp along the ball vel line instead of this
+        clamp_into_field(intercept, field)
     }
 }
 
@@ -145,9 +150,9 @@ impl ReceiveV2Skill {
 
         let robot_pos = ctx.player.position.xy();
         let target_pos = self.find_intercept(ball, robot_pos, ctx.world.field_geom.as_ref());
-
-        //change to from ball pos as from pos
-        ReceiveSkill::new(self.from_pos, target_pos, self.capture_limit, self.cushion).tick(ctx)
+        let from_pos = ball.map_or(Vector2::zeros(), |(pos, _)| pos);
+        
+        ReceiveSkill::new(from_pos, target_pos, self.capture_limit, self.cushion).tick(ctx)
     }
 
     /// Hold `target_pos` and catch on the normal line.
