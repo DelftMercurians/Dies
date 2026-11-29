@@ -20,18 +20,9 @@ tunables! {
     #[tunable(unit = "mm/s", min = 1.0, max = 1000.0, step = 25.0)]
     AVG_ROBOT_SPEED: f64 = 250.0;
 
-    /// Time step at which the point for intercepting the ball are generated
-    /// along the pass line.
-    #[tunable(unit = "s", min = 0.01, max = 1.0, step = 0.01)]
-    POINT_STEP: f64 = 0.1;
-
-    /// Maximum number of points to generate along the pass line.
-    #[tunable(min = 1.0, max = 50.0, step = 1.0)]
-    MAX_POINT_CNT: f64 = 20.0;
-
     /// Extra margin added to the pass line to ensure that the robot can reach the ball.
     #[tunable(unit = "s", min = 0.0, max = 5.0, step = 0.1)]
-    EXTRA_POINT_MARGIN: f64 = 1.0;
+    EXTRA_TIME_MARGIN: f64 = 1.0;
 }
 
 fn dkey(ctx: &SkillContext<'_>, tag: &str) -> String {
@@ -114,25 +105,48 @@ impl ReceiveV2Skill {
             return Vector2::zeros();
         };
         let robot_speed = AVG_ROBOT_SPEED();
-        
-        // TODO: remake mess into a circle line quadratic intercept calculation
-        // v mess 
-        // Estimate the robot's velocity vector towards the ball
-        let robot_vel = (ball_pos - robot_pos)
-            .try_normalize(1e-6)
-            .map(|dir| dir * robot_speed)
-            .unwrap_or(Vector2::zeros());
-        // Simple linear interpolation to find the intercept
-        // !FIX: if they are moving same speed then its cooked and intercept will be crazy far away meaning its uncatchable at avg robot speed
-        // Balls faster than the robot are uncatchable not even worth trying automatically go for clamped
-        let t = (robot_pos - ball_pos).norm() / (robot_vel - ball_vel).norm();
-        // TODO: Also not great fix should be clamped to some min distance from the ball
-        if t.is_infinite() || t.is_nan() {
-            return Vector2::zeros();
-        }
-        // ^ mess
 
-        let intercept = ball_pos + ball_vel * (t + EXTRA_POINT_MARGIN());
+        // Intercept is where the ball's straight path meets the robot's reachable
+        // circle at time t: |ball_pos + ball_vel*t - robot_pos| = robot_speed*t.
+        // Squaring gives the quadratic a*t^2 + b*t + c = 0.
+        let d = ball_pos - robot_pos;
+        let a = ball_vel.norm_squared() - robot_speed * robot_speed;
+        let b = 2.0 * d.dot(&ball_vel);
+        let c = d.norm_squared();
+
+        let t = if a.abs() < 1e-9 * robot_speed * robot_speed {
+            // Ball and robot travel at (near) the same speed: radius grows at the
+            // same rate the ball does, so the quadratic collapses to a line.
+            if b.abs() < 1e-12 {
+                None
+            } else {
+                let t = -c / b;
+                (t >= 0.0).then_some(t)
+            }
+        } else {
+            let disc = b * b - 4.0 * a * c;
+            if disc < 0.0 {
+                // No real intersection: the ball never enters the reachable region.
+                None
+            } else {
+                let sqrt_disc = disc.sqrt();
+                let t1 = (-b - sqrt_disc) / (2.0 * a);
+                let t2 = (-b + sqrt_disc) / (2.0 * a);
+                // Earliest non-negative crossing is the one we can actually reach.
+                [t1, t2]
+                    .into_iter()
+                    .filter(|t| t.is_finite() && *t >= 0.0)
+                    .reduce(f64::min)
+            }
+        };
+
+        // Uncatchable: fall back to chasing the ball's current position.
+        // TODO: Check with balint if its not worth to fail the skill instead of chasing the ball.
+        let Some(t) = t else {
+            return clamp_into_field(ball_pos, field);
+        };
+
+        let intercept = ball_pos + ball_vel * (t + EXTRA_TIME_MARGIN());
         // TODO: Later on clamp along the ball vel line instead of this
         clamp_into_field(intercept, field)
     }
@@ -151,7 +165,7 @@ impl ReceiveV2Skill {
         let robot_pos = ctx.player.position.xy();
         let target_pos = self.find_intercept(ball, robot_pos, ctx.world.field_geom.as_ref());
         let from_pos = ball.map_or(Vector2::zeros(), |(pos, _)| pos);
-        
+
         ReceiveSkill::new(from_pos, target_pos, self.capture_limit, self.cushion).tick(ctx)
     }
 
@@ -176,5 +190,121 @@ impl ReceiveV2Skill {
             CaptureMode::Hold => return self.resolve_hold(ctx),
             CaptureMode::Intercept => return self.resolve_intercept(ctx),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn intercept(ball_pos: Vector2, ball_vel: Vector2) -> Vector2 {
+        ReceiveV2Skill::new(
+            Vector2::zeros(),
+            Vector2::zeros(),
+            100.0,
+            false,
+            CaptureMode::Intercept,
+        )
+        .find_intercept(Some((ball_pos, ball_vel)), Vector2::zeros(), None)
+    }
+
+    /// Assert `find_intercept` (robot at the origin) picks the earliest reachable
+    /// crossing `expected_t` and appends the extra margin along the ball's path.
+    fn assert_intercept_time(ball_pos: Vector2, ball_vel: Vector2, expected_t: f64) {
+        let s = AVG_ROBOT_SPEED();
+        let margin = EXTRA_TIME_MARGIN();
+
+        // The hand-computed time must be a genuine crossing of the reachable
+        // circle, otherwise the test setup itself is wrong.
+        let meeting = ball_pos + ball_vel * expected_t;
+        assert!(
+            (meeting.norm() - s * expected_t).abs() < 1e-6,
+            "bad test setup: meeting point {meeting:?} not on the reachable circle"
+        );
+
+        let got = intercept(ball_pos, ball_vel);
+        let expected = ball_pos + ball_vel * (expected_t + margin);
+        assert!(
+            (got - expected).norm() < 1e-6,
+            "expected intercept {expected:?}, got {got:?}"
+        );
+    }
+
+    #[test]
+    fn ball_rolling_toward_the_robot() {
+        // Ball 4s out moving straight at the robot at 2s. Two reachable
+        // crossings (t = 4/3 and t = 4); the earliest is the catch.
+        let s = AVG_ROBOT_SPEED();
+        assert_intercept_time(
+            Vector2::new(4.0 * s, 0.0),
+            Vector2::new(-2.0 * s, 0.0),
+            4.0 / 3.0,
+        );
+    }
+
+    #[test]
+    fn ball_rolling_away_slower_than_the_robot() {
+        // Ball at 1s moving away at half the robot's speed: the robot still
+        // closes the gap and catches it at t = 2.
+        let s = AVG_ROBOT_SPEED();
+        assert_intercept_time(Vector2::new(s, 0.0), Vector2::new(0.5 * s, 0.0), 2.0);
+    }
+
+    #[test]
+    fn ball_rolling_sideways() {
+        // Ball beside the robot (offset s in y) drifting at half robot speed
+        // along +x: the intercept is ahead of it at t = 2/√3.
+        let s = AVG_ROBOT_SPEED();
+        assert_intercept_time(
+            Vector2::new(0.0, s),
+            Vector2::new(0.5 * s, 0.0),
+            2.0 / 3.0_f64.sqrt(),
+        );
+    }
+
+    #[test]
+    fn ball_rolling_straight_away_faster_than_the_robot_is_uncatchable() {
+        // Ball at 1s moving directly away at 2s: no positive real crossing, so
+        // we fall back to chasing the ball's current position.
+        let s = AVG_ROBOT_SPEED();
+        let ball_pos = Vector2::new(s, 0.0);
+        let ball_vel = Vector2::new(2.0 * s, 0.0);
+        let got = intercept(ball_pos, ball_vel);
+        assert!(
+            (got - ball_pos).norm() < 1e-6,
+            "uncatchable ball should fall back to its current position, got {got:?}"
+        );
+    }
+
+    #[test]
+    fn stationary_ball_is_the_target() {
+        // Zero velocity: the robot just drives to the ball, arriving at
+        // t = |d| / s regardless of the margin.
+        let s = AVG_ROBOT_SPEED();
+        let ball_pos = Vector2::new(3.0 * s, 4.0 * s);
+        assert_intercept_time(ball_pos, Vector2::zeros(), 5.0);
+        assert!((intercept(ball_pos, Vector2::zeros()) - ball_pos).norm() < 1e-6);
+    }
+
+    #[test]
+    fn fast_ball_toward_robot_uses_the_earliest_of_two_crossings() {
+        // Ball 4s out closing at 3s (faster than the robot). The ball's path
+        // crosses the reachable circle twice, at t = 1 and t = 2; we must take
+        // the first, not the far one behind the robot.
+        let s = AVG_ROBOT_SPEED();
+        assert_intercept_time(Vector2::new(4.0 * s, 0.0), Vector2::new(-3.0 * s, 0.0), 1.0);
+    }
+
+    #[test]
+    fn skips_a_past_crossing_and_takes_the_future_one() {
+        // One root is negative (last time the circle grazed the ball's line, in
+        // the past) and one is positive. The negative root must be discarded and
+        // the reachable future crossing at t = 6 selected.
+        let s = AVG_ROBOT_SPEED();
+        assert_intercept_time(
+            Vector2::new(-3.0 * s, 0.0),
+            Vector2::new(-0.5 * s, 0.0),
+            6.0,
+        );
     }
 }
