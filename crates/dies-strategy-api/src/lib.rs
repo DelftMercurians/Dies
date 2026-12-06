@@ -123,7 +123,8 @@ mod world;
 
 pub use player::PlayerHandle;
 pub use skill_builders::{
-    DribbleBuilder, GoToBuilder, HandleBallParams, ReflexShootParams, SkillHandle, SkillParams,
+    DribbleBuilder, GoToBuilder, HandleBallParams, ReceiveV2Params, ReflexShootParams, SkillHandle,
+    SkillParams,
 };
 pub use strategy::{Strategy, StrategyFactory};
 pub use team::{PassBuilder, TeamContext};
@@ -132,10 +133,10 @@ pub use world::{Rect, World};
 // Re-export commonly used types from protocol and core crates
 pub use dies_core::{Angle, FieldGeometry};
 pub use dies_strategy_protocol::{
-    AcquirePosition, ArcZone, BallAction, BallState, DebugColor, DebugEntry, DebugShape,
-    DebugValue, GameState, Handicap, MotionBounds, ParamKind, ParamSpec, ParamValue, PassBallState,
-    PassFailure, PassResult, PassRole, PlayerId, PlayerState, Possession, RectBandZone,
-    SkillCommand, SkillStatus, StrategyParams, Vector2, WorldSnapshot,
+    AcquirePosition, ArcZone, BallAction, BallState, CaptureMode, DebugColor, DebugEntry,
+    DebugShape, DebugValue, GameState, Handicap, MotionBounds, ParamKind, ParamSpec, ParamValue,
+    PassBallState, PassFailure, PassResult, PassRole, PlayerId, PlayerState, Possession,
+    RectBandZone, SkillCommand, SkillStatus, StrategyParams, Vector2, WorldSnapshot,
 };
 
 /// Prelude module for convenient imports.
@@ -148,7 +149,9 @@ pub use dies_strategy_protocol::{
 pub mod prelude {
     pub use crate::debug;
     pub use crate::player::PlayerHandle;
-    pub use crate::skill_builders::{HandleBallParams, ReflexShootParams, SkillHandle};
+    pub use crate::skill_builders::{
+        HandleBallParams, ReceiveV2Params, ReflexShootParams, SkillHandle,
+    };
     pub use crate::strategy::Strategy;
     pub use crate::team::TeamContext;
     pub use crate::world::{Rect, World};
@@ -156,8 +159,8 @@ pub mod prelude {
     // Core types
     pub use dies_core::{Angle, FieldGeometry};
     pub use dies_strategy_protocol::{
-        AcquirePosition, ArcZone, BallAction, BallState, DebugColor, GameState, Handicap,
-        MotionBounds, ParamKind, ParamSpec, ParamValue, PlayerId, PlayerState, Possession,
+        AcquirePosition, ArcZone, BallAction, BallState, CaptureMode, DebugColor, GameState,
+        Handicap, MotionBounds, ParamKind, ParamSpec, ParamValue, PlayerId, PlayerState, Possession,
         RectBandZone, SkillCommand, SkillStatus, Vector2,
     };
 }

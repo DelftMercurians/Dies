@@ -8,9 +8,14 @@
 use super::handle_ball::clamp_into_field;
 use super::receive::ReceiveSkill;
 use dies_core::{FieldGeometry, Vector2};
+use dies_strategy_protocol::{SkillCommand, SkillStatus};
 use dies_tunables_macro::tunables;
 
-use crate::control::skill_executor::{SkillContext, SkillProgress};
+use crate::control::skill_executor::{
+    ExecutableSkill, SkillContext, SkillProgress, SkillResult,
+};
+
+pub use dies_strategy_protocol::CaptureMode;
 
 tunables! {
     section "Receivev2";
@@ -18,7 +23,7 @@ tunables! {
     /// Average robot speed used to estimate the nearest intercept point to the ball.
     /// This is used to calculate the time it takes for the robot to reach the intercept point.
     #[tunable(unit = "mm/s", min = 1.0, max = 1000.0, step = 25.0)]
-    AVG_ROBOT_SPEED: f64 = 250.0;
+    AVG_ROBOT_SPEED: f64 = 2500.0;
 
     /// Extra margin added to the pass line to ensure that the robot can reach the ball.
     #[tunable(unit = "s", min = 0.0, max = 5.0, step = 0.1)]
@@ -29,15 +34,6 @@ fn dkey(ctx: &SkillContext<'_>, tag: &str) -> String {
     format!("p{}.recv2.{}", ctx.player.id.as_u32(), tag)
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum CaptureMode {
-    /// Hold `target_pos` and wait for the ball to arrive.
-    #[default]
-    Hold,
-    /// Track the live ball and attempt to intercept it.
-    Intercept,
-}
-
 #[derive(Clone)]
 pub struct ReceiveV2Skill {
     from_pos: Vector2,
@@ -45,6 +41,7 @@ pub struct ReceiveV2Skill {
     capture_limit: f64,
     cushion: bool,
     mode: CaptureMode,
+    status: SkillStatus,
 }
 
 impl ReceiveV2Skill {
@@ -61,6 +58,7 @@ impl ReceiveV2Skill {
             capture_limit,
             cushion,
             mode,
+            status: SkillStatus::Running,
         }
     }
 
@@ -106,6 +104,8 @@ impl ReceiveV2Skill {
         };
         let robot_speed = AVG_ROBOT_SPEED();
 
+        //TODO: add rolling ball friction to calculation
+        
         // Intercept is where the ball's straight path meets the robot's reachable
         // circle at time t: |ball_pos + ball_vel*t - robot_pos| = robot_speed*t.
         // Squaring gives the quadratic a*t^2 + b*t + c = 0.
@@ -141,7 +141,6 @@ impl ReceiveV2Skill {
         };
 
         // Uncatchable: fall back to chasing the ball's current position.
-        // TODO: Check with balint if its not worth to fail the skill instead of chasing the ball.
         let Some(t) = t else {
             return clamp_into_field(ball_pos, field);
         };
@@ -189,6 +188,53 @@ impl ReceiveV2Skill {
         match self.mode {
             CaptureMode::Hold => return self.resolve_hold(ctx),
             CaptureMode::Intercept => return self.resolve_intercept(ctx),
+        }
+    }
+}
+
+impl ExecutableSkill for ReceiveV2Skill {
+    fn matches_command(&self, command: &SkillCommand) -> bool {
+        matches!(command, SkillCommand::ReceiveV2 { .. })
+    }
+
+    fn update_params(&mut self, command: &SkillCommand) {
+        if let SkillCommand::ReceiveV2 {
+            from_pos,
+            target_pos,
+            capture_limit,
+            cushion,
+            mode,
+        } = command
+        {
+            self.reconfigure(*from_pos, *target_pos, *capture_limit, *cushion, *mode);
+        }
+    }
+
+    fn tick(&mut self, ctx: SkillContext<'_>) -> SkillProgress {
+        let progress = ReceiveV2Skill::tick(self, ctx);
+        self.status = match progress {
+            SkillProgress::Continue(_) => SkillStatus::Running,
+            SkillProgress::Done(SkillResult::Success) => SkillStatus::Succeeded,
+            SkillProgress::Done(SkillResult::Failure) => SkillStatus::Failed,
+        };
+        progress
+    }
+
+    fn status(&self) -> SkillStatus {
+        self.status
+    }
+
+    fn skill_type(&self) -> &'static str {
+        "ReceiveV2"
+    }
+
+    fn description(&self) -> String {
+        match self.mode {
+            CaptureMode::Hold => format!(
+                "hold ({:.0}, {:.0})",
+                self.target_pos.x, self.target_pos.y
+            ),
+            CaptureMode::Intercept => "intercepting live ball".to_string(),
         }
     }
 }

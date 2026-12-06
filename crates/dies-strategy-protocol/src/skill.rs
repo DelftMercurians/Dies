@@ -139,6 +139,19 @@ pub enum SkillCommand {
         capture_limit: f64,
     },
 
+    /// Receive a pass with the v2 receiver and the chosen [`CaptureMode`].
+    ///
+    /// **Type**: Continuous - call each frame; the live ball feeds the prediction.
+    ///
+    /// **Completion**: `Succeeded` on possession, otherwise keeps running.
+    ReceiveV2 {
+        from_pos: Vector2,
+        target_pos: Vector2,
+        capture_limit: f64,
+        cushion: bool,
+        mode: CaptureMode,
+    },
+
     /// Coordinate a pass between two players.
     ///
     /// **Type**: Joint - this command occupies the skill slot of BOTH the passer
@@ -266,6 +279,16 @@ pub enum SkillCommand {
     /// - Disables dribbler
     /// - Transitions to `Idle` status
     Stop,
+}
+
+/// How [`SkillCommand::ReceiveV2`] captures the ball.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CaptureMode {
+    /// Hold `target_pos` and wait for the ball to arrive.
+    #[default]
+    Hold,
+    /// Track the live ball and attempt to intercept it.
+    Intercept,
 }
 
 /// The terminal intent for a [`SkillCommand::HandleBall`]. The skill acquires the

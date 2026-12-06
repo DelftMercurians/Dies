@@ -5,7 +5,9 @@
 
 use crate::player::PlayerHandle;
 use dies_core::Angle;
-use dies_strategy_protocol::{AcquirePosition, BallAction, MotionBounds, SkillCommand, Vector2};
+use dies_strategy_protocol::{
+    AcquirePosition, BallAction, CaptureMode, MotionBounds, SkillCommand, Vector2,
+};
 
 /// Builder for `GoToPos` skill commands.
 ///
@@ -259,6 +261,33 @@ impl SkillParams for ReflexReceiveParams {
             intercept_pos: self.intercept_pos,
             target: self.target,
             capture_limit: self.capture_limit,
+        }
+    }
+}
+
+/// Parameters for the `ReceiveV2` skill.
+#[derive(Clone, Copy, Debug)]
+pub struct ReceiveV2Params {
+    /// Pass-line origin (used by `CaptureMode::Hold`).
+    pub from_pos: Vector2,
+    /// Planned receive point (used by `CaptureMode::Hold`).
+    pub target_pos: Vector2,
+    /// Maximum lateral slide along the pass-line normal.
+    pub capture_limit: f64,
+    /// Retreat through a fast incoming ball to soften the catch.
+    pub cushion: bool,
+    /// Which capture mode to run.
+    pub mode: CaptureMode,
+}
+
+impl SkillParams for ReceiveV2Params {
+    fn to_command(&self) -> SkillCommand {
+        SkillCommand::ReceiveV2 {
+            from_pos: self.from_pos,
+            target_pos: self.target_pos,
+            capture_limit: self.capture_limit,
+            cushion: self.cushion,
+            mode: self.mode,
         }
     }
 }

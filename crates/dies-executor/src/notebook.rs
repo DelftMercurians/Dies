@@ -492,6 +492,19 @@ pub(crate) fn skill_to_team_frame(
             target: v(target),
             capture_limit,
         },
+        SkillCommand::ReceiveV2 {
+            from_pos,
+            target_pos,
+            capture_limit,
+            cushion,
+            mode,
+        } => SkillCommand::ReceiveV2 {
+            from_pos: v(from_pos),
+            target_pos: v(target_pos),
+            capture_limit,
+            cushion,
+            mode,
+        },
         SkillCommand::Pass {
             partner,
             role,

@@ -11,13 +11,13 @@
 //! - **Discrete skills** (`reflex_shoot`, `snatch`): Start once, return handles for monitoring
 
 use crate::skill_builders::{
-    DribbleBuilder, GoToBoundedBuilder, GoToBuilder, HandleBallParams, ReflexReceiveParams,
-    ReflexShootParams, SkillHandle, SnatchParams,
+    DribbleBuilder, GoToBoundedBuilder, GoToBuilder, HandleBallParams, ReceiveV2Params,
+    ReflexReceiveParams, ReflexShootParams, SkillHandle, SnatchParams,
 };
 use dies_core::Angle;
 use dies_strategy_protocol::{
-    AcquirePosition, BallAction, MotionBounds, PlayerId, PlayerState, SkillCommand, SkillStatus,
-    Vector2,
+    AcquirePosition, BallAction, CaptureMode, MotionBounds, PlayerId, PlayerState, SkillCommand,
+    SkillStatus, Vector2,
 };
 use std::collections::HashSet;
 
@@ -332,6 +332,39 @@ impl PlayerHandle {
             intercept_pos,
             target,
             capture_limit,
+        })
+    }
+
+    /// Receive a pass with the v2 receiver, choosing how the ball is captured.
+    ///
+    /// In [`CaptureMode::Intercept`] the geometry arguments are unused: the skill
+    /// tracks the live ball and drives to the intercept point, so a stationary
+    /// ball is captured where it lies.
+    ///
+    /// # Completion
+    ///
+    /// - `SkillStatus::Succeeded` on possession; otherwise keeps running.
+    pub fn receive_v2(
+        &mut self,
+        from_pos: Vector2,
+        target_pos: Vector2,
+        capture_limit: f64,
+        cushion: bool,
+        mode: CaptureMode,
+    ) -> SkillHandle<ReceiveV2Params> {
+        self.pending_command = Some(SkillCommand::ReceiveV2 {
+            from_pos,
+            target_pos,
+            capture_limit,
+            cushion,
+            mode,
+        });
+        SkillHandle::new(ReceiveV2Params {
+            from_pos,
+            target_pos,
+            capture_limit,
+            cushion,
+            mode,
         })
     }
 
