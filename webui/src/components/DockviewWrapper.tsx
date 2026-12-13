@@ -9,7 +9,9 @@ import {
 import {
   DockviewReact,
   DockviewApi,
+  DockviewDefaultTab,
   DockviewReadyEvent,
+  IDockviewPanelHeaderProps,
   IDockviewPanelProps,
 } from "dockview";
 import "dockview/dist/styles/dockview.css";
@@ -112,6 +114,11 @@ export function switchView(api: DockviewApi, viewId: string) {
   }
   applyViewPreset(api, viewId);
 }
+
+/** Only notebook editor tabs can be closed; the fixed panels can't be reopened. */
+const Tab: React.FC<IDockviewPanelHeaderProps> = (props) => (
+  <DockviewDefaultTab {...props} hideClose={!props.params?.notebookId} />
+);
 
 // ============================================================================
 // DockviewWrapper Component
@@ -234,6 +241,7 @@ const DockviewWrapper = forwardRef<DockviewWrapperRef, DockviewWrapperProps>(
       <DockviewReact
         className="dockview-theme-dies"
         components={components}
+        defaultTabComponent={Tab}
         onReady={handleReady}
         disableFloatingGroups={false}
       />

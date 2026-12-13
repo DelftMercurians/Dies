@@ -138,15 +138,19 @@ fn generate_bindings(root: &Path) {
 /// Rebuild the frontend bundle if the frontend inputs changed since the last
 /// build, or if the bundle is missing. The last-built hash is cached in
 /// `OUT_DIR` (wiped by `cargo clean -p dies-webui`, forcing a rebuild).
+/// `DIES_PREBUILT_FRONTEND=1` serves the existing bundle as-is (offline hosts
+/// that receive a bundle built elsewhere, e.g. `dev-mercury11.sh`).
 fn maybe_build_frontend(root: &Path) {
+    println!("cargo:rerun-if-env-changed=DIES_PREBUILT_FRONTEND");
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let hash_file = out_dir.join("frontend.hash");
 
     let current = frontend_hash(root).to_string();
     let previous = std::fs::read_to_string(&hash_file).unwrap_or_default();
     let bundle_present = root.join("crates/dies-webui/static/index.html").exists();
+    let prebuilt = std::env::var("DIES_PREBUILT_FRONTEND").is_ok_and(|v| v == "1");
 
-    if current == previous && bundle_present {
+    if bundle_present && (prebuilt || current == previous) {
         return;
     }
 

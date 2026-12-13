@@ -341,11 +341,6 @@ body,
   border-bottom: 2px solid var(--color-accent-cyan);
 }
 
-/* Tab close button removed (dockview v4 uses .dv-tab / .dv-default-tab-action) */
-.dockview-theme-dies .dv-default-tab-action {
-  display: none !important;
-}
-
 .dockview-theme-dies .dv-default-tab-content {
   font-size: 0.75rem;
   line-height: 1;
